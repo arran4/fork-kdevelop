@@ -59,27 +59,29 @@ void ToolView::updateProject(KDevelop::IProject *project, Resource *resource, co
     m_currentPath = project->path().toLocalFile();
 
     // Extract owner and repo from git remote
-    QProcess process;
-    process.setWorkingDirectory(m_currentPath);
-    process.start(QStringLiteral("git"), {QStringLiteral("remote"), QStringLiteral("-v")});
-    if (process.waitForFinished()) {
-        QString output = QString::fromUtf8(process.readAllStandardOutput());
-        // e.g., origin  git@github.com:owner/repo.git (fetch)
-        // e.g., origin  https://github.com/owner/repo.git (fetch)
-        QRegularExpression rx(QStringLiteral("github\\.com[:/]([^/]+)/([^\\.]+)\\.git"));
-        QRegularExpressionMatch match = rx.match(output);
-        if (match.hasMatch()) {
-            m_owner = match.captured(1);
-            m_repo = match.captured(2);
-            if (m_type == ItemType::Issue) {
-                connect(resource, &Resource::issuesUpdated, this, &ToolView::onDataUpdated, Qt::UniqueConnection);
-                resource->getIssues(m_owner, m_repo, token);
-            } else {
-                connect(resource, &Resource::pullRequestsUpdated, this, &ToolView::onDataUpdated, Qt::UniqueConnection);
-                resource->getPullRequests(m_owner, m_repo, token);
+    auto *process = new QProcess(this);
+    process->setWorkingDirectory(m_currentPath);
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, process, resource, token](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (exitStatus == QProcess::NormalExit && exitCode == 0) {
+            QString output = QString::fromUtf8(process->readAllStandardOutput());
+            QRegularExpression rx(QStringLiteral("github\\.com[:/]([^/]+)/([^/\\s]+?)(?:\\.git)?(?:\\s|$)"));
+            QRegularExpressionMatch match = rx.match(output);
+            if (match.hasMatch()) {
+                m_owner = match.captured(1);
+                m_repo = match.captured(2);
+                if (m_type == ItemType::Issue) {
+                    connect(resource, &Resource::issuesUpdated, this, &ToolView::onDataUpdated, Qt::UniqueConnection);
+                    resource->getIssues(m_owner, m_repo, token);
+                } else {
+                    connect(resource, &Resource::pullRequestsUpdated, this, &ToolView::onDataUpdated, Qt::UniqueConnection);
+                    resource->getPullRequests(m_owner, m_repo, token);
+                }
             }
         }
-    }
+        process->deleteLater();
+    });
+    process->start(QStringLiteral("git"), {QStringLiteral("remote"), QStringLiteral("-v")});
 }
 
 void ToolView::onDataUpdated(const QByteArray &data)
@@ -134,31 +136,30 @@ void ToolView::onFilterChanged(int index)
     }
 }
 
-bool ToolView::checkGitDirty(const QString &repoPath)
-{
-    QProcess process;
-    process.setWorkingDirectory(repoPath);
-    process.start(QStringLiteral("git"), {QStringLiteral("status"), QStringLiteral("--porcelain")});
-    if (process.waitForFinished()) {
-        return !process.readAllStandardOutput().trimmed().isEmpty();
-    }
-    return false;
-}
-
 void ToolView::checkoutPR(int number)
 {
     if (m_currentPath.isEmpty()) return;
 
-    if (checkGitDirty(m_currentPath)) {
-        int ret = QMessageBox::question(this, i18n("Uncommitted Changes"),
-                                        i18n("You have uncommitted changes. Would you like to stash them and checkout?"),
-                                        QMessageBox::Yes | QMessageBox::No);
-        if (ret == QMessageBox::Yes) {
-            stashAndCheckout(m_currentPath, number);
+    auto *process = new QProcess(this);
+    process->setWorkingDirectory(m_currentPath);
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, process, number](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (exitStatus == QProcess::NormalExit && exitCode == 0) {
+            bool isDirty = !QString::fromUtf8(process->readAllStandardOutput()).trimmed().isEmpty();
+            if (isDirty) {
+                int ret = QMessageBox::question(this, i18n("Uncommitted Changes"),
+                                                i18n("You have uncommitted changes. Would you like to stash them and checkout?"),
+                                                QMessageBox::Yes | QMessageBox::No);
+                if (ret == QMessageBox::Yes) {
+                    stashAndCheckout(m_currentPath, number);
+                }
+            } else {
+                performCheckout(m_currentPath, number);
+            }
         }
-    } else {
-        performCheckout(m_currentPath, number);
-    }
+        process->deleteLater();
+    });
+    process->start(QStringLiteral("git"), {QStringLiteral("status"), QStringLiteral("--porcelain")});
 }
 
 void ToolView::stashAndCheckout(const QString &repoPath, int number)

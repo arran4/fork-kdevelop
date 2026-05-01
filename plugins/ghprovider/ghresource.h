@@ -111,6 +111,15 @@ private:
      * @param path The path to be requested (i.e. "/user/orgs")
      * @param token The authorization token to be set on the headers.
      */
+
+    /**
+     * Get a StoredTransferJob for the given path and authorization token.
+     *
+     * @param path The path to be requested (i.e. "/user/orgs")
+     * @param token The authorization token to be set on the headers.
+     */
+    KIO::StoredTransferJob * getStoredTransferJob(const QString &path, const QString &token) const;
+
     KIO::TransferJob * getTransferJob(const QString &path, const QString &token) const;
 
     /**
@@ -207,7 +216,7 @@ private Q_SLOTS:
      * @param job The job returned after the HTTP request has finished.
      * @param data The data returned by the HTTP response.
      */
-    void slotIssues(KIO::Job *job, const QByteArray &data);
+    void slotIssues(KJob *job);
 
     /**
      * Handle the response of retrieving pull requests.
@@ -215,11 +224,11 @@ private Q_SLOTS:
      * @param job The job returned after the HTTP request has finished.
      * @param data The data returned by the HTTP response.
      */
-    void slotPullRequests(KIO::Job *job, const QByteArray &data);
+    void slotPullRequests(KJob *job);
 
 private:
     ProviderModel *m_model;
-    QByteArray m_temp, m_orgTemp, m_issuesTemp, m_pullRequestsTemp;
+    QByteArray m_temp, m_orgTemp;
 };
 
 } // End of namespace gh
