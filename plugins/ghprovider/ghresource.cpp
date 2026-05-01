@@ -54,6 +54,22 @@ void Resource::searchRepos(const QString &uri, const QString &token)
             this, &Resource::slotRepos);
 }
 
+void Resource::getIssues(const QString &owner, const QString &repo, const QString &token)
+{
+    const QString uri = QStringLiteral("/repos/%1/%2/issues").arg(owner, repo);
+    KIO::TransferJob *job = getStoredTransferJob(uri, token);
+    connect(job, &KIO::StoredTransferJob::result,
+            this, &Resource::slotIssues);
+}
+
+void Resource::getPullRequests(const QString &owner, const QString &repo, const QString &token)
+{
+    const QString uri = QStringLiteral("/repos/%1/%2/pulls").arg(owner, repo);
+    KIO::TransferJob *job = getStoredTransferJob(uri, token);
+    connect(job, &KIO::StoredTransferJob::result,
+            this, &Resource::slotPullRequests);
+}
+
 void Resource::getOrgs(const QString &token)
 {
     KIO::TransferJob *job = getTransferJob(QStringLiteral("/user/orgs"), token);
@@ -87,6 +103,17 @@ void Resource::revokeAccess(const QString &id, const QString &name, const QStrin
     job->addMetaData(QStringLiteral("customHTTPHeader"), QLatin1String("Authorization: Basic ") + passwordBase64);
     /* And we don't care if it's successful ;) */
     job->start();
+}
+
+KIO::StoredTransferJob * Resource::getStoredTransferJob(const QString &path, const QString &token) const
+{
+    QUrl url = baseUrl;
+    url = url.adjusted(QUrl::StripTrailingSlash);
+    url.setPath(url.path() + path);
+    KIO::StoredTransferJob *job = KIO::storedGet(url, KIO::Reload, KIO::HideProgressInfo);
+    if (!token.isEmpty())
+        job->addMetaData(QStringLiteral("customHTTPHeader"), QLatin1String("Authorization: token ") + token);
+    return job;
 }
 
 KIO::TransferJob * Resource::getTransferJob(const QString &path, const QString &token) const
@@ -212,6 +239,40 @@ void Resource::slotOrgs(KIO::Job *job, const QByteArray &data)
     if (data.isEmpty()) {
         retrieveOrgs(m_orgTemp);
         m_orgTemp = "";
+    }
+}
+
+void Resource::slotIssues(KJob *job)
+{
+    if (!job) {
+        qCWarning(GHPROVIDER) << "NULL job returned!";
+        return;
+    }
+    if (job->error()) {
+        qCWarning(GHPROVIDER) << "Job error: " << job->errorString();
+        return;
+    }
+
+    auto *storedJob = qobject_cast<KIO::StoredTransferJob *>(job);
+    if (storedJob) {
+        emit issuesUpdated(storedJob->data());
+    }
+}
+
+void Resource::slotPullRequests(KJob *job)
+{
+    if (!job) {
+        qCWarning(GHPROVIDER) << "NULL job returned!";
+        return;
+    }
+    if (job->error()) {
+        qCWarning(GHPROVIDER) << "Job error: " << job->errorString();
+        return;
+    }
+
+    auto *storedJob = qobject_cast<KIO::StoredTransferJob *>(job);
+    if (storedJob) {
+        emit pullRequestsUpdated(storedJob->data());
     }
 }
 

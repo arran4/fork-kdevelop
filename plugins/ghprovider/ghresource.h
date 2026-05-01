@@ -86,6 +86,24 @@ public:
      */
     void revokeAccess(const QString &id, const QString &name, const QString &password);
 
+    /**
+     * Retrieve issues for a given repository.
+     *
+     * @param owner The owner of the repository.
+     * @param repo The name of the repository.
+     * @param token The authorization token.
+     */
+    void getIssues(const QString &owner, const QString &repo, const QString &token);
+
+    /**
+     * Retrieve pull requests for a given repository.
+     *
+     * @param owner The owner of the repository.
+     * @param repo The name of the repository.
+     * @param token The authorization token.
+     */
+    void getPullRequests(const QString &owner, const QString &repo, const QString &token);
+
 private:
     /**
      * Get a TransferJob for the given path and authorization token.
@@ -93,6 +111,15 @@ private:
      * @param path The path to be requested (i.e. "/user/orgs")
      * @param token The authorization token to be set on the headers.
      */
+
+    /**
+     * Get a StoredTransferJob for the given path and authorization token.
+     *
+     * @param path The path to be requested (i.e. "/user/orgs")
+     * @param token The authorization token to be set on the headers.
+     */
+    KIO::StoredTransferJob * getStoredTransferJob(const QString &path, const QString &token) const;
+
     KIO::TransferJob * getTransferJob(const QString &path, const QString &token) const;
 
     /**
@@ -144,6 +171,20 @@ Q_SIGNALS:
      */
     void orgsUpdated(const QStringList &orgs);
 
+    /**
+     * This signal is fired when the list of issues for a repo has been updated.
+     *
+     * @param issues JSON data containing the issues.
+     */
+    void issuesUpdated(const QByteArray &issues);
+
+    /**
+     * This signal is fired when the list of pull requests for a repo has been updated.
+     *
+     * @param pullRequests JSON data containing the pull requests.
+     */
+    void pullRequestsUpdated(const QByteArray &pullRequests);
+
 private Q_SLOTS:
     /**
      * Handle the response of the Github authentication process.
@@ -168,6 +209,22 @@ private Q_SLOTS:
      * @param data The data returned by the HTTP response.
      */
     void slotOrgs(KIO::Job *job, const QByteArray &data);
+
+    /**
+     * Handle the response of retrieving issues.
+     *
+     * @param job The job returned after the HTTP request has finished.
+     * @param data The data returned by the HTTP response.
+     */
+    void slotIssues(KJob *job);
+
+    /**
+     * Handle the response of retrieving pull requests.
+     *
+     * @param job The job returned after the HTTP request has finished.
+     * @param data The data returned by the HTTP response.
+     */
+    void slotPullRequests(KJob *job);
 
 private:
     ProviderModel *m_model;

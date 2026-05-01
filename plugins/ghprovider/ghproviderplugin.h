@@ -12,8 +12,16 @@
 #include <interfaces/iprojectprovider.h>
 
 
+namespace KDevelop {
+    class IProject;
+}
+
 namespace gh
 {
+class ToolViewFactory;
+class Resource;
+class ProviderModel;
+class Account;
 
 /**
  * @class ProviderPlugin
@@ -36,6 +44,17 @@ public:
 
     /// @returns the main widget for this plugin.
     KDevelop::IProjectProviderWidget * providerWidget(QWidget *parent) override;
+
+private Q_SLOTS:
+    void projectOpened(KDevelop::IProject *project);
+    void projectClosed(KDevelop::IProject *project);
+
+private:
+    ToolViewFactory *m_issueFactory = nullptr;
+    ToolViewFactory *m_prFactory = nullptr;
+    Resource *m_resource = nullptr;
+    ProviderModel *m_model = nullptr;
+    Account *m_account = nullptr;
 };
 
 } // End of namespace gh
