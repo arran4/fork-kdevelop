@@ -9,6 +9,7 @@
 
 #include <QDesktopServices>
 #include <QMenu>
+#include <QRegularExpression>
 #include <QClipboard>
 #include <QApplication>
 #include <QProcess>
@@ -65,11 +66,11 @@ void ToolView::updateProject(KDevelop::IProject *project, Resource *resource, co
         QString output = QString::fromUtf8(process.readAllStandardOutput());
         // e.g., origin  git@github.com:owner/repo.git (fetch)
         // e.g., origin  https://github.com/owner/repo.git (fetch)
-        QRegExp rx(QStringLiteral("github\\.com[:/]([^/]+)/([^\\.]+)\\.git"));
-        if (rx.indexIn(output) != -1) {
-            m_owner = rx.cap(1);
-            m_repo = rx.cap(2);
-
+        QRegularExpression rx(QStringLiteral("github\\.com[:/]([^/]+)/([^\\.]+)\\.git"));
+        QRegularExpressionMatch match = rx.match(output);
+        if (match.hasMatch()) {
+            m_owner = match.captured(1);
+            m_repo = match.captured(2);
             if (m_type == ItemType::Issue) {
                 connect(resource, &Resource::issuesUpdated, this, &ToolView::onDataUpdated, Qt::UniqueConnection);
                 resource->getIssues(m_owner, m_repo, token);
@@ -162,27 +163,42 @@ void ToolView::checkoutPR(int number)
 
 void ToolView::stashAndCheckout(const QString &repoPath, int number)
 {
-    QProcess process;
-    process.setWorkingDirectory(repoPath);
-    process.start(QStringLiteral("git"), {QStringLiteral("stash")});
-    if (process.waitForFinished()) {
-        performCheckout(repoPath, number);
-    }
+    auto *process = new QProcess(this);
+    process->setWorkingDirectory(repoPath);
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, process, repoPath, number](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (exitStatus == QProcess::NormalExit && exitCode == 0) {
+            performCheckout(repoPath, number);
+        } else {
+            QMessageBox::warning(this, i18n("Stash Failed"), i18n("Failed to stash changes. Exit code: %1\nError: %2", exitCode, QString::fromUtf8(process->readAllStandardError())));
+        }
+        process->deleteLater();
+    });
+    process->start(QStringLiteral("git"), {QStringLiteral("stash")});
 }
 
 void ToolView::performCheckout(const QString &repoPath, int number)
 {
-    QProcess fetchProcess;
-    fetchProcess.setWorkingDirectory(repoPath);
-    // git fetch origin pull/ID/head:pr-ID
-    fetchProcess.start(QStringLiteral("git"), {QStringLiteral("fetch"), QStringLiteral("origin"),
-                                                QStringLiteral("pull/%1/head:pr-%1").arg(number)});
-    if (fetchProcess.waitForFinished()) {
-        QProcess checkoutProcess;
-        checkoutProcess.setWorkingDirectory(repoPath);
-        checkoutProcess.start(QStringLiteral("git"), {QStringLiteral("checkout"), QStringLiteral("pr-%1").arg(number)});
-        checkoutProcess.waitForFinished();
-    }
+    auto *fetchProcess = new QProcess(this);
+    fetchProcess->setWorkingDirectory(repoPath);
+    connect(fetchProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, fetchProcess, repoPath, number](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (exitStatus == QProcess::NormalExit && exitCode == 0) {
+            auto *checkoutProcess = new QProcess(this);
+            checkoutProcess->setWorkingDirectory(repoPath);
+            connect(checkoutProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+                    [this, checkoutProcess](int checkoutExitCode, QProcess::ExitStatus checkoutExitStatus) {
+                if (checkoutExitStatus != QProcess::NormalExit || checkoutExitCode != 0) {
+                    QMessageBox::warning(this, i18n("Checkout Failed"), i18n("Failed to checkout PR. Exit code: %1\nError: %2", checkoutExitCode, QString::fromUtf8(checkoutProcess->readAllStandardError())));
+                }
+                checkoutProcess->deleteLater();
+            });
+            checkoutProcess->start(QStringLiteral("git"), {QStringLiteral("checkout"), QStringLiteral("pr-%1").arg(number)});
+        } else {
+            QMessageBox::warning(this, i18n("Fetch Failed"), i18n("Failed to fetch PR. Exit code: %1\nError: %2", exitCode, QString::fromUtf8(fetchProcess->readAllStandardError())));
+        }
+        fetchProcess->deleteLater();
+    });
+    fetchProcess->start(QStringLiteral("git"), {QStringLiteral("fetch"), QStringLiteral("origin"), QStringLiteral("pull/%1/head:pr-%1").arg(number)});
 }
-
 } // End of namespace gh

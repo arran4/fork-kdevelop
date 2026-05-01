@@ -83,11 +83,14 @@ void TreeModel::applyFilter()
     clear();
     for (const ItemData &data : qAsConst(m_allItems)) {
         if (!m_filter.isEmpty() && m_filter != QLatin1String("all")) {
-            if (m_filter.startsWith(QLatin1String("created:"))) {
-                QString username = m_filter.mid(8);
+            const QString createdPrefix = QStringLiteral("created:");
+            const QString assignedPrefix = QStringLiteral("assigned:");
+
+            if (m_filter.startsWith(createdPrefix)) {
+                QString username = m_filter.mid(createdPrefix.length());
                 if (data.creator != username) continue;
-            } else if (m_filter.startsWith(QLatin1String("assigned:"))) {
-                QString username = m_filter.mid(9);
+            } else if (m_filter.startsWith(assignedPrefix)) {
+                QString username = m_filter.mid(assignedPrefix.length());
                 if (data.assignee != username) continue;
             }
         }
