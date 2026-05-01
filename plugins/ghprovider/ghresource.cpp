@@ -54,6 +54,22 @@ void Resource::searchRepos(const QString &uri, const QString &token)
             this, &Resource::slotRepos);
 }
 
+void Resource::getIssues(const QString &owner, const QString &repo, const QString &token)
+{
+    const QString uri = QStringLiteral("/repos/%1/%2/issues").arg(owner, repo);
+    KIO::TransferJob *job = getTransferJob(uri, token);
+    connect(job, &KIO::TransferJob::data,
+            this, &Resource::slotIssues);
+}
+
+void Resource::getPullRequests(const QString &owner, const QString &repo, const QString &token)
+{
+    const QString uri = QStringLiteral("/repos/%1/%2/pulls").arg(owner, repo);
+    KIO::TransferJob *job = getTransferJob(uri, token);
+    connect(job, &KIO::TransferJob::data,
+            this, &Resource::slotPullRequests);
+}
+
 void Resource::getOrgs(const QString &token)
 {
     KIO::TransferJob *job = getTransferJob(QStringLiteral("/user/orgs"), token);
@@ -212,6 +228,42 @@ void Resource::slotOrgs(KIO::Job *job, const QByteArray &data)
     if (data.isEmpty()) {
         retrieveOrgs(m_orgTemp);
         m_orgTemp = "";
+    }
+}
+
+void Resource::slotIssues(KIO::Job *job, const QByteArray &data)
+{
+    if (!job) {
+        qCWarning(GHPROVIDER) << "NULL job returned!";
+        return;
+    }
+    if (job->error()) {
+        qCWarning(GHPROVIDER) << "Job error: " << job->errorString();
+        return;
+    }
+
+    m_issuesTemp.append(data);
+    if (data.isEmpty()) {
+        emit issuesUpdated(m_issuesTemp);
+        m_issuesTemp = "";
+    }
+}
+
+void Resource::slotPullRequests(KIO::Job *job, const QByteArray &data)
+{
+    if (!job) {
+        qCWarning(GHPROVIDER) << "NULL job returned!";
+        return;
+    }
+    if (job->error()) {
+        qCWarning(GHPROVIDER) << "Job error: " << job->errorString();
+        return;
+    }
+
+    m_pullRequestsTemp.append(data);
+    if (data.isEmpty()) {
+        emit pullRequestsUpdated(m_pullRequestsTemp);
+        m_pullRequestsTemp = "";
     }
 }
 

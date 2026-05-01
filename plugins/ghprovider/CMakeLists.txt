@@ -10,6 +10,9 @@ set(kdevghprovider_PART_SRCS
     ghresource.cpp
     ghaccount.cpp
     ghdialog.cpp
+    ghtreemodel.cpp
+    ghtoolview.cpp
+    ghtoolviewfactory.cpp
 )
 declare_qt_logging_category(kdevghprovider_PART_SRCS
     TYPE PLUGIN
